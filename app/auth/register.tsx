@@ -1,19 +1,27 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
 import { router } from 'expo-router';
 import { useTheme } from '../../hooks/useTheme';
 import { authApi } from '../../lib/auth';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useWishes } from '../../hooks/useWishes';
+import { syncWishesWithServer } from '../../lib/wishes';
 import { fonts, typeScale } from '../../tokens/typography';
 
 export default function RegisterScreen() {
   const theme = useTheme();
-  const setToken = useAuthStore(s => s.setToken);
-  const setUser = useAuthStore(s => s.setUser);
-  const setGuest = useAuthStore(s => s.setGuest);
-  const { syncWishes } = useWishes();
-  
+  const setToken = useAuthStore((s) => s.setToken);
+  const setUser = useAuthStore((s) => s.setUser);
+  const setGuest = useAuthStore((s) => s.setGuest);
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,11 +34,12 @@ export default function RegisterScreen() {
     setError('');
     try {
       const res = await authApi.register({ name, email, password });
-      if (res.success && res.data.authorization) {
+      if (res.success && res.data?.authorization) {
         setToken(res.data.authorization.token);
         setUser(res.data.user);
         setGuest(false);
-        syncWishes();
+        // Registration sync: send ALL local (guest) wishes to seed the new account.
+        await syncWishesWithServer(true);
         router.dismissAll();
         router.replace('/(tabs)/main');
       } else {
@@ -44,7 +53,10 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.container, { backgroundColor: theme.bg }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={[styles.container, { backgroundColor: theme.bg }]}
+    >
       <View style={styles.content}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.ink }]}>Create account</Text>
@@ -59,7 +71,10 @@ export default function RegisterScreen() {
             onChangeText={setName}
             placeholder="Full name"
             placeholderTextColor={theme.inkFaint}
-            style={[styles.input, { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface }]}
+            style={[
+              styles.input,
+              { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface },
+            ]}
           />
           <TextInput
             value={email}
@@ -68,7 +83,10 @@ export default function RegisterScreen() {
             placeholderTextColor={theme.inkFaint}
             autoCapitalize="none"
             keyboardType="email-address"
-            style={[styles.input, { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface }]}
+            style={[
+              styles.input,
+              { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface },
+            ]}
           />
           <TextInput
             value={password}
@@ -76,30 +94,37 @@ export default function RegisterScreen() {
             placeholder="Password"
             placeholderTextColor={theme.inkFaint}
             secureTextEntry
-            style={[styles.input, { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface }]}
+            style={[
+              styles.input,
+              { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface },
+            ]}
           />
 
-          <Pressable 
+          <Pressable
             style={({ pressed }) => [
-              styles.btn, 
-              { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] }
+              styles.btn,
+              { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] },
             ]}
             onPress={handleRegister}
             disabled={loading}
           >
-            <Text style={[styles.btnText, { color: '#1A1A1A' }]}>
-              {loading ? 'Creating account...' : 'Sign up'}
-            </Text>
+            {loading ? (
+              <ActivityIndicator color="#1A1A1A" />
+            ) : (
+              <Text style={[styles.btnText, { color: '#1A1A1A' }]}>Sign up</Text>
+            )}
           </Pressable>
         </View>
 
         <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: theme.inkSoft }]}>Already have an account? </Text>
+          <Text style={[styles.footerText, { color: theme.inkSoft }]}>
+            Already have an account?{' '}
+          </Text>
           <Pressable onPress={() => router.replace('/auth/login')}>
             <Text style={[styles.footerLink, { color: theme.ink }]}>Sign in</Text>
           </Pressable>
         </View>
-        
+
         <Pressable onPress={() => router.back()} style={{ marginTop: 20 }}>
           <Text style={[styles.footerLink, { color: theme.inkSoft }]}>Cancel</Text>
         </Pressable>
@@ -150,6 +175,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 14,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 8,
   },
   btnText: {
@@ -169,5 +195,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyMed,
     fontSize: 15,
     textAlign: 'center',
-  }
+  },
 });

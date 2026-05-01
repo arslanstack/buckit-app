@@ -31,7 +31,9 @@ export const useAuthStore = create<AuthState>()(
       setUser: (user) => set({ user }),
       setGuest: (isGuest) => set({ isGuest }),
       setOnboarded: (onboarded) => set({ onboarded }),
-      logout: () => set({ token: null, user: null }),
+      // Bug fix: must also reset isGuest to true on logout so app
+      // correctly falls back to guest mode after clearing credentials.
+      logout: () => set({ token: null, user: null, isGuest: true }),
     }),
     {
       name: '@buckit/auth',

@@ -1,10 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, Keyboard } from 'react-native';
 import BottomSheet, { BottomSheetView, BottomSheetBackdrop, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useTheme } from '../hooks/useTheme';
 import { fonts, typeScale } from '../tokens/typography';
 
-const ACTIONS = ['Watch', 'Read', 'Do', 'Buy', 'Custom'];
+// Canonical values are lowercase to match the API contract.
+// Display labels are capitalised separately for the UI.
+const ACTIONS = ['watch', 'read', 'do', 'buy', 'custom'] as const;
+const ACTION_LABEL: Record<string, string> = {
+  watch: 'Watch', read: 'Read', do: 'Do', buy: 'Buy', custom: 'Custom',
+};
+const STANDARD_ACTIONS = ACTIONS.slice(0, 4) as readonly string[];
 
 interface AddSheetProps {
   sheetRef: React.RefObject<BottomSheet>;
@@ -15,45 +21,64 @@ interface AddSheetProps {
 
 export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetProps) => {
   const theme = useTheme();
-  
-  const [action, setAction] = useState('Watch');
+
+  const [action, setAction] = useState('watch');
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [customLabel, setCustomLabel] = useState('');
   const [showCustom, setShowCustom] = useState(false);
 
+  const resetForm = useCallback(() => {
+    setAction('watch');
+    setName('');
+    setNote('');
+    setCustomLabel('');
+    setShowCustom(false);
+  }, []);
+
+  // Populate form when editing an existing wish; reset when opening for a new one.
   useEffect(() => {
     if (editingWish) {
-      const isCustom = !ACTIONS.slice(0, 4).includes(editingWish.action);
+      // Normalise to lowercase so both locally-created ('Watch') and
+      // server-returned ('watch') values are handled identically.
+      const normalised = editingWish.action.toLowerCase();
+      const isCustom = !STANDARD_ACTIONS.includes(normalised);
       if (isCustom) {
-        setAction('Custom');
+        setAction('custom');
         setCustomLabel(editingWish.action);
         setShowCustom(true);
       } else {
-        setAction(editingWish.action);
+        setAction(normalised);
         setShowCustom(false);
       }
       setName(editingWish.name);
       setNote(editingWish.note || '');
     } else {
-      setAction('Watch');
-      setName('');
-      setNote('');
-      setCustomLabel('');
-      setShowCustom(false);
+      resetForm();
     }
-  }, [editingWish]);
+  }, [editingWish, resetForm]);
 
-  const finalAction = action === 'Custom' && customLabel ? customLabel.trim().slice(0, 12) : action;
-  const canSave = name.trim().length > 0 && (action !== 'Custom' || customLabel.trim().length > 0);
+  const finalAction = action === 'custom' && customLabel ? customLabel.trim().slice(0, 12) : action;
+  const canSave = name.trim().length > 0 && (action !== 'custom' || customLabel.trim().length > 0);
 
   const handleSave = () => {
-    if (canSave) {
-      onSave({ action: finalAction, name: name.trim(), note: note.trim() });
-      Keyboard.dismiss();
-      onClose();
-    }
+    if (!canSave) return;
+    onSave({ action: finalAction, name: name.trim(), note: note.trim() || undefined });
+    // Reset immediately so reopening the sheet is always clean.
+    resetForm();
+    Keyboard.dismiss();
+    onClose();
   };
+
+  // Also reset when the sheet is fully dismissed (drag-to-close, Cancel tap, etc.)
+  const handleSheetChange = useCallback(
+    (index: number) => {
+      if (index === -1) {
+        resetForm();
+      }
+    },
+    [resetForm]
+  );
 
   const renderBackdrop = (props: any) => (
     <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.4} />
@@ -71,6 +96,7 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
       animationConfigs={{ damping: 20, stiffness: 150, mass: 1 }}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
+      onChange={handleSheetChange}
     >
       <BottomSheetView style={[styles.contentContainer, { backgroundColor: theme.bg }]}>
         <View style={styles.header}>
@@ -83,34 +109,34 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
         </View>
 
         <Text style={[styles.sectionLabel, { color: theme.inkSoft }]}>I WANT TO</Text>
-        
+
         <View style={styles.chipsContainer}>
-          {ACTIONS.map(a => {
+          {ACTIONS.map((a) => {
             const sel = action === a;
             return (
               <Pressable
                 key={a}
                 onPress={() => {
                   setAction(a);
-                  setShowCustom(a === 'Custom');
+                  setShowCustom(a === 'custom');
                 }}
                 style={[
                   styles.chip,
-                  { 
+                  {
                     backgroundColor: sel ? theme.ink : 'transparent',
-                    borderColor: sel ? theme.ink : theme.hairline
-                  }
+                    borderColor: sel ? theme.ink : theme.hairline,
+                  },
                 ]}
               >
                 <Text style={[styles.chipText, { color: sel ? theme.bg : theme.ink }]}>
-                  {a}
+                  {ACTION_LABEL[a]}
                 </Text>
               </Pressable>
             );
           })}
         </View>
 
-        {showCustom && (
+        {action === 'custom' && (
           <BottomSheetTextInput
             value={customLabel}
             onChangeText={setCustomLabel}
@@ -118,13 +144,13 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
             placeholderTextColor={theme.inkFaint}
             maxLength={12}
             style={[
-              styles.input, 
+              styles.input,
               styles.monoInput,
-              { 
-                borderColor: theme.hairline, 
-                color: theme.ink, 
-                backgroundColor: theme.surface 
-              }
+              {
+                borderColor: theme.hairline,
+                color: theme.ink,
+                backgroundColor: theme.surface,
+              },
             ]}
           />
         )}
@@ -136,14 +162,14 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
           placeholder="Dune Pt. III, Lisbon, that linen shirt…"
           placeholderTextColor={theme.inkFaint}
           style={[
-            styles.input, 
-            { 
-              borderColor: theme.hairline, 
-              color: theme.ink, 
+            styles.input,
+            {
+              borderColor: theme.hairline,
+              color: theme.ink,
               backgroundColor: theme.surface,
               fontFamily: fonts.body,
               fontSize: 17,
-            }
+            },
           ]}
         />
 
@@ -155,16 +181,16 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
           placeholderTextColor={theme.inkFaint}
           multiline
           style={[
-            styles.input, 
-            { 
-              borderColor: theme.hairline, 
-              color: theme.ink, 
+            styles.input,
+            {
+              borderColor: theme.hairline,
+              color: theme.ink,
               backgroundColor: theme.surface,
               fontFamily: fonts.body,
               fontSize: 15,
               minHeight: 60,
               marginBottom: 22,
-            }
+            },
           ]}
         />
 
@@ -175,7 +201,7 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
             styles.primaryBtn,
             { backgroundColor: theme.accent },
             !canSave && { opacity: 0.5 },
-            pressed && canSave && { transform: [{ scale: 0.98 }] }
+            pressed && canSave && { transform: [{ scale: 0.98 }] },
           ]}
         >
           <Text style={[styles.primaryBtnText, { color: '#1A1A1A' }]}>
@@ -183,7 +209,6 @@ export const AddSheet = ({ sheetRef, onClose, onSave, editingWish }: AddSheetPro
             <Text style={styles.primaryBtnItalic}>!</Text>
           </Text>
         </Pressable>
-
       </BottomSheetView>
     </BottomSheet>
   );
@@ -262,5 +287,5 @@ const styles = StyleSheet.create({
   },
   primaryBtnItalic: {
     fontFamily: fonts.display,
-  }
+  },
 });

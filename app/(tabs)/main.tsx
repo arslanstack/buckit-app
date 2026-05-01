@@ -5,7 +5,7 @@ import BottomSheet from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { useWishes } from '../../hooks/useWishes';
-import { fonts, typeScale } from '../../tokens/typography';
+import { fonts } from '../../tokens/typography';
 import { WishCard } from '../../components/WishCard';
 import { EmptyState } from '../../components/EmptyState';
 import { AddSheet } from '../../components/AddSheet';
@@ -16,27 +16,33 @@ import { useAuthStore } from '../../store/useAuthStore';
 export default function MainScreen() {
   const theme = useTheme();
   const { wishes, addWish, updateWish, deleteWish, markComplete, syncWishes } = useWishes();
-  const isGuest = useAuthStore(s => s.isGuest);
-  
+  const isGuest = useAuthStore((s) => s.isGuest);
+
   const sheetRef = useRef<BottomSheet>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  // editingWishId tracks which wish is being edited in the sheet.
+  // Kept separate from openMenuId so clearing the menu doesn't lose the ref.
   const [editingWishId, setEditingWishId] = useState<string | null>(null);
 
-  const active = wishes.filter(w => w.status === 'pending');
-  const done = wishes.filter(w => w.status === 'done');
+  const active = wishes.filter((w) => w.status === 'pending');
+  const done = wishes.filter((w) => w.status === 'done');
   const showMoved = theme.completedStyle === 'moved';
-
   const listData = showMoved ? active : wishes;
+
+  // Bug fix: derive editingWish from editingWishId, NOT from openMenuId.
+  // openMenuId is cleared (set to null) in handleActionMenu before the sheet
+  // opens, so using it here would always resolve to undefined → empty fields.
+  const editingWish = wishes.find((w) => w.id === editingWishId);
+  const openWish = wishes.find((w) => w.id === openMenuId);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     if (!isGuest) {
-      await syncWishes();
+      await syncWishes(false);
     }
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
+    setTimeout(() => setRefreshing(false), 1000);
   }, [isGuest, syncWishes]);
 
   const handleAdd = () => {
@@ -51,6 +57,7 @@ export default function MainScreen() {
     } else {
       addWish(data);
     }
+    setEditingWishId(null);
   };
 
   const handleLongPress = (id: string) => {
@@ -68,6 +75,8 @@ export default function MainScreen() {
       LayoutAnimation.easeInEaseOut();
       markComplete(id);
     } else if (action === 'edit') {
+      // Set editingWishId BEFORE clearing openMenuId (already cleared above).
+      // The sheet reads from editingWishId, so this order is safe.
       setEditingWishId(id);
       sheetRef.current?.expand();
     } else if (action === 'delete') {
@@ -77,32 +86,32 @@ export default function MainScreen() {
     }
   };
 
-  const openWish = wishes.find(w => w.id === openMenuId);
-
   const renderHeader = () => (
     <View style={styles.headerWrapper}>
       <View style={styles.header}>
         <Text style={[styles.logo, { color: theme.ink }]}>BuckIt</Text>
         <View style={styles.headerRight}>
-          <Pressable 
+          <Pressable
             style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.hairline }]}
             onPress={() => router.push('/search')}
           >
             <SearchIcon color={theme.ink} />
           </Pressable>
-          <Pressable 
+          <Pressable
             style={[styles.avatarBtn, { backgroundColor: theme.surface, borderColor: theme.hairline }]}
             onPress={() => router.push('/(tabs)/profile')}
           >
-            <Text style={[styles.avatarText, { color: theme.ink }]}>JT</Text>
+            <Text style={[styles.avatarText, { color: theme.ink }]}>
+              {useAuthStore.getState().user?.name?.substring(0, 2).toUpperCase() || 'JT'}
+            </Text>
           </Pressable>
         </View>
       </View>
 
-      <Pressable 
+      <Pressable
         style={({ pressed }) => [
           styles.addBtn,
-          { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] }
+          { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] },
         ]}
         onPress={handleAdd}
       >
@@ -130,7 +139,7 @@ export default function MainScreen() {
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <FlatList
         data={listData}
-        keyExtractor={w => w.id}
+        keyExtractor={(w) => w.id}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={<EmptyState onAdd={handleAdd} />}
         contentContainerStyle={styles.listContent}
@@ -139,8 +148,8 @@ export default function MainScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.cardWrapper}>
-            <WishCard 
-              wish={item} 
+            <WishCard
+              wish={item}
               dimmed={!!openMenuId && openMenuId !== item.id}
               onLongPress={handleLongPress}
             />
@@ -153,10 +162,10 @@ export default function MainScreen() {
                 <Text style={[styles.doneHeader, { color: theme.inkFaint }]}>
                   DONE · {done.length}
                 </Text>
-                {done.map(w => (
+                {done.map((w) => (
                   <View key={w.id} style={styles.cardWrapper}>
-                    <WishCard 
-                      wish={w} 
+                    <WishCard
+                      wish={w}
                       dimmed={!!openMenuId && openMenuId !== w.id}
                       onLongPress={handleLongPress}
                     />
@@ -169,15 +178,24 @@ export default function MainScreen() {
         }}
       />
 
-      <AddSheet 
-        sheetRef={sheetRef} 
-        onClose={() => sheetRef.current?.close()} 
-        onSave={handleSaveSheet} 
-        editingWish={openWish ? { id: openWish.id, action: openWish.action, name: openWish.thing, note: openWish.description } : null}
+      <AddSheet
+        sheetRef={sheetRef}
+        onClose={() => sheetRef.current?.close()}
+        onSave={handleSaveSheet}
+        editingWish={
+          editingWish
+            ? {
+                id: editingWish.id,
+                action: editingWish.action,
+                name: editingWish.thing,
+                note: editingWish.description,
+              }
+            : null
+        }
       />
 
-      <LongPressMenu 
-        isOpen={!!openMenuId} 
+      <LongPressMenu
+        isOpen={!!openMenuId}
         isDone={openWish?.status === 'done'}
         onClose={() => setOpenMenuId(null)}
         onAction={handleActionMenu}
@@ -196,7 +214,7 @@ const styles = StyleSheet.create({
   },
   headerWrapper: {
     paddingHorizontal: 22,
-    paddingTop: 60, // safe area approximation
+    paddingTop: 60,
   },
   header: {
     flexDirection: 'row',
@@ -303,5 +321,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 12,
     paddingBottom: 4,
-  }
+  },
 });

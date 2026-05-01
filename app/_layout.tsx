@@ -1,19 +1,25 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../hooks/useTheme';
+import { useAuthStore } from '../store/useAuthStore';
+import { syncWishesWithServer } from '../lib/wishes';
 import { InterTight_400Regular, InterTight_500Medium } from '@expo-google-fonts/inter-tight';
 import { InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
 
 SplashScreen.preventAutoHideAsync();
 
+const SYNC_INTERVAL_MS = 60_000; // 60 seconds
+
 export default function RootLayout() {
   const theme = useTheme();
-  
+  const appState = useRef<AppStateStatus>(AppState.currentState);
+
   const [fontsLoaded, fontError] = useFonts({
     InterTight_400Regular,
     InterTight_500Medium,
@@ -26,6 +32,32 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
+
+  // Periodic sync: every 60 s while foregrounded and authenticated.
+  // Only fires when there are unsynced wishes (sendAll = false).
+  useEffect(() => {
+    const runPeriodicSync = () => {
+      const { isGuest, token } = useAuthStore.getState();
+      if (!isGuest && token) {
+        syncWishesWithServer(false);
+      }
+    };
+
+    const intervalId = setInterval(runPeriodicSync, SYNC_INTERVAL_MS);
+
+    // Also sync when the app returns to the foreground after being backgrounded.
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (appState.current !== 'active' && nextState === 'active') {
+        runPeriodicSync();
+      }
+      appState.current = nextState;
+    });
+
+    return () => {
+      clearInterval(intervalId);
+      sub.remove();
+    };
+  }, []);
 
   if (!fontsLoaded && !fontError) {
     return null;

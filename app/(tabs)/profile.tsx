@@ -5,32 +5,71 @@ import { useTheme } from '../../hooks/useTheme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useThemeStore } from '../../store/useThemeStore';
 import { useWishes } from '../../hooks/useWishes';
-import { fonts, typeScale } from '../../tokens/typography';
+import { authApi } from '../../lib/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fonts } from '../../tokens/typography';
 
-const ACCENT_OPTIONS = ['yellow', 'tangerine', 'violet', 'sap', 'hotpink'];
-const CARD_OPTIONS = ['card', 'receipt', 'sticker'];
-const COMPLETED_OPTIONS = ['strikethrough', 'faded', 'stamp', 'moved'];
+const ACCENT_OPTIONS = ['yellow', 'tangerine', 'violet', 'sap', 'hotpink'] as const;
+const CARD_OPTIONS = ['card', 'receipt', 'sticker'] as const;
+const COMPLETED_OPTIONS = ['strikethrough', 'faded', 'stamp', 'moved'] as const;
 
 export default function ProfileScreen() {
   const theme = useTheme();
-  const { isGuest, user, logout } = useAuthStore();
-  const { toggleMode, setAccent, setCardStyle, setCompletedStyle } = useThemeStore();
+  const { isGuest, user } = useAuthStore();
+  const logout = useAuthStore((s) => s.logout);
+
+  // Use raw keys from the theme store for settings rows — theme.accent is the
+  // hex value which cannot be looked up in ACCENT_OPTIONS by index.
+  const {
+    mode,
+    accent: accentKey,
+    cardStyle,
+    completedStyle,
+    toggleMode,
+    setAccent,
+    setCardStyle,
+    setCompletedStyle,
+  } = useThemeStore();
+
   const { wishes } = useWishes();
 
   const stats = {
     total: wishes.length,
-    done: wishes.filter(w => w.status === 'done').length,
-    open: wishes.filter(w => w.status === 'pending').length,
+    done: wishes.filter((w) => w.status === 'done').length,
+    open: wishes.filter((w) => w.status === 'pending').length,
   };
 
-  const handleSignIn = () => {
-    router.push('/auth/login');
+  // Bug fix: call the API logout (fire-and-forget), then clear local auth state
+  // and set isGuest:true so the UI falls back to guest mode, then navigate.
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Server-side logout failure is non-critical; clear client state anyway.
+    }
+    logout();
+    router.replace('/(tabs)/main');
   };
 
-  const Stat = ({ label, value, row, last }: { label: string; value: string | number; row?: boolean; last?: boolean }) => {
+  const Stat = ({
+    label,
+    value,
+    row,
+    last,
+  }: {
+    label: string;
+    value: string | number;
+    row?: boolean;
+    last?: boolean;
+  }) => {
     if (row) {
       return (
-        <View style={[styles.statRow, !last && { borderBottomWidth: 1, borderBottomColor: theme.hairline }]}>
+        <View
+          style={[
+            styles.statRow,
+            !last && { borderBottomWidth: 1, borderBottomColor: theme.hairline },
+          ]}
+        >
           <Text style={[styles.statRowLabel, { color: theme.inkSoft }]}>{label}</Text>
           <Text style={[styles.statRowValue, { color: theme.ink }]}>{value}</Text>
         </View>
@@ -44,15 +83,23 @@ export default function ProfileScreen() {
     );
   };
 
-  const Row = ({ label, hint, onPress }: { label: string; hint: string; onPress?: () => void }) => (
-    <Pressable 
+  const Row = ({
+    label,
+    hint,
+    onPress,
+  }: {
+    label: string;
+    hint: string;
+    onPress?: () => void;
+  }) => (
+    <Pressable
       style={({ pressed }) => [
-        styles.settingsRow, 
-        { 
-          backgroundColor: theme.surface, 
+        styles.settingsRow,
+        {
+          backgroundColor: theme.surface,
           borderColor: theme.hairline,
-          opacity: pressed ? 0.8 : 1
-        }
+          opacity: pressed ? 0.8 : 1,
+        },
       ]}
       onPress={onPress}
     >
@@ -81,7 +128,8 @@ export default function ProfileScreen() {
               <Text style={styles.guestPromoLabel}>GUEST MODE</Text>
               <Text style={styles.guestPromoHeading}>
                 Don't lose{'\n'}
-                <Text style={styles.italic}>everything</Text>{'\n'}
+                <Text style={styles.italic}>everything</Text>
+                {'\n'}
                 when your phone dies.
               </Text>
               <Text style={styles.guestPromoSub}>
@@ -89,15 +137,15 @@ export default function ProfileScreen() {
               </Text>
             </View>
 
-            <Pressable 
+            <Pressable
               style={[styles.btn, { backgroundColor: theme.ink, marginBottom: 10 }]}
               onPress={() => router.push('/auth/register')}
             >
               <Text style={[styles.btnText, { color: theme.bg }]}>Create an account</Text>
             </Pressable>
-            <Pressable 
+            <Pressable
               style={[styles.btn, styles.ghostBtn, { borderColor: theme.hairline }]}
-              onPress={handleSignIn}
+              onPress={() => router.push('/auth/login')}
             >
               <Text style={[styles.btnText, { color: theme.ink }]}>I already have one</Text>
             </Pressable>
@@ -112,15 +160,24 @@ export default function ProfileScreen() {
           <>
             <View style={styles.userHeader}>
               <View style={[styles.avatar, { backgroundColor: theme.accent }]}>
-                <Text style={styles.avatarInitial}>{user?.name?.substring(0, 2).toUpperCase() || 'U'}</Text>
+                <Text style={styles.avatarInitial}>
+                  {user?.name?.substring(0, 2).toUpperCase() || 'U'}
+                </Text>
               </View>
               <View>
                 <Text style={[styles.userName, { color: theme.ink }]}>{user?.name || 'User'}</Text>
-                <Text style={[styles.userEmail, { color: theme.inkSoft }]}>{user?.email || 'user@example.com'}</Text>
+                <Text style={[styles.userEmail, { color: theme.inkSoft }]}>
+                  {user?.email || 'user@example.com'}
+                </Text>
               </View>
             </View>
 
-            <View style={[styles.userStatsCard, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
+            <View
+              style={[
+                styles.userStatsCard,
+                { backgroundColor: theme.surface, borderColor: theme.hairline },
+              ]}
+            >
               <Stat row label="WISHES SAVED" value={stats.total} />
               <Stat row label="COMPLETED" value={stats.done} />
               <Stat row label="OPEN" value={stats.open} />
@@ -128,46 +185,72 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.settingsGroup}>
-              <Row label="Dark mode" hint={theme.mode === 'dark' ? 'On' : 'Off'} onPress={toggleMode} />
-              
-              <Pressable style={[styles.settingsRow, { backgroundColor: theme.surface, borderColor: theme.hairline }]} onPress={() => {
-                const nextIdx = (ACCENT_OPTIONS.indexOf(theme.accent) + 1) % ACCENT_OPTIONS.length;
-                setAccent(ACCENT_OPTIONS[nextIdx] as any);
-              }}>
+              <Row label="Dark mode" hint={mode === 'dark' ? 'On' : 'Off'} onPress={toggleMode} />
+
+              {/* Bug fix: cycle uses accentKey (e.g. 'yellow') from useThemeStore,
+                  not theme.accent which is the resolved hex colour. */}
+              <Pressable
+                style={[
+                  styles.settingsRow,
+                  { backgroundColor: theme.surface, borderColor: theme.hairline },
+                ]}
+                onPress={() => {
+                  const nextIdx =
+                    (ACCENT_OPTIONS.indexOf(accentKey) + 1) % ACCENT_OPTIONS.length;
+                  setAccent(ACCENT_OPTIONS[nextIdx]);
+                }}
+              >
                 <View>
                   <Text style={[styles.settingsRowLabel, { color: theme.ink }]}>Accent color</Text>
-                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>{theme.accent}</Text>
+                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>{accentKey}</Text>
                 </View>
               </Pressable>
 
-              <Pressable style={[styles.settingsRow, { backgroundColor: theme.surface, borderColor: theme.hairline }]} onPress={() => {
-                const nextIdx = (CARD_OPTIONS.indexOf(theme.cardStyle) + 1) % CARD_OPTIONS.length;
-                setCardStyle(CARD_OPTIONS[nextIdx] as any);
-              }}>
+              <Pressable
+                style={[
+                  styles.settingsRow,
+                  { backgroundColor: theme.surface, borderColor: theme.hairline },
+                ]}
+                onPress={() => {
+                  const nextIdx = (CARD_OPTIONS.indexOf(cardStyle) + 1) % CARD_OPTIONS.length;
+                  setCardStyle(CARD_OPTIONS[nextIdx]);
+                }}
+              >
                 <View>
                   <Text style={[styles.settingsRowLabel, { color: theme.ink }]}>Card style</Text>
-                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>{theme.cardStyle}</Text>
+                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>{cardStyle}</Text>
                 </View>
               </Pressable>
 
-              <Pressable style={[styles.settingsRow, { backgroundColor: theme.surface, borderColor: theme.hairline }]} onPress={() => {
-                const nextIdx = (COMPLETED_OPTIONS.indexOf(theme.completedStyle) + 1) % COMPLETED_OPTIONS.length;
-                setCompletedStyle(COMPLETED_OPTIONS[nextIdx] as any);
-              }}>
+              <Pressable
+                style={[
+                  styles.settingsRow,
+                  { backgroundColor: theme.surface, borderColor: theme.hairline },
+                ]}
+                onPress={() => {
+                  const nextIdx =
+                    (COMPLETED_OPTIONS.indexOf(completedStyle) + 1) % COMPLETED_OPTIONS.length;
+                  setCompletedStyle(COMPLETED_OPTIONS[nextIdx]);
+                }}
+              >
                 <View>
-                  <Text style={[styles.settingsRowLabel, { color: theme.ink }]}>Completed style</Text>
-                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>{theme.completedStyle}</Text>
+                  <Text style={[styles.settingsRowLabel, { color: theme.ink }]}>
+                    Completed style
+                  </Text>
+                  <Text style={[styles.settingsRowHint, { color: theme.inkSoft }]}>
+                    {completedStyle}
+                  </Text>
                 </View>
               </Pressable>
             </View>
 
-            <Pressable 
+            <Pressable
               style={[styles.btn, styles.ghostBtn, { borderColor: theme.hairline, marginBottom: 10 }]}
-              onPress={logout}
+              onPress={handleLogout}
             >
               <Text style={[styles.btnText, { color: theme.ink }]}>Log out</Text>
             </Pressable>
-            <Pressable 
+            <Pressable
               style={[styles.btn, styles.dangerBtn, { borderColor: 'rgba(215,38,61,0.3)' }]}
             >
               <Text style={[styles.btnText, { color: '#D7263D' }]}>Delete account</Text>
@@ -178,6 +261,20 @@ export default function ProfileScreen() {
             </Text>
           </>
         )}
+
+        {/* DEV ONLY — remove before shipping */}
+        <Pressable
+          style={styles.devBtn}
+          onPress={async () => {
+            try {
+              await AsyncStorage.multiRemove(['@buckit/auth', '@buckit/wishes', '@buckit/theme']);
+            } catch {
+              // Already clear — nothing to remove.
+            }
+          }}
+        >
+          <Text style={styles.devBtnText}>DEV: CLEAR ALL DATA & RESTART</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -354,5 +451,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.mono,
     fontSize: 10,
     letterSpacing: 1.6,
-  }
+  },
+  devBtn: {
+    marginTop: 44,
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  devBtnText: {
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: '#D7263D',
+  },
 });

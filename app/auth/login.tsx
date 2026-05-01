@@ -1,19 +1,27 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
 import { router } from 'expo-router';
 import { useTheme } from '../../hooks/useTheme';
 import { authApi } from '../../lib/auth';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useWishes } from '../../hooks/useWishes';
+import { syncWishesWithServer } from '../../lib/wishes';
 import { fonts, typeScale } from '../../tokens/typography';
 
 export default function LoginScreen() {
   const theme = useTheme();
-  const setToken = useAuthStore(s => s.setToken);
-  const setUser = useAuthStore(s => s.setUser);
-  const setGuest = useAuthStore(s => s.setGuest);
-  const { syncWishes } = useWishes();
-  
+  const setToken = useAuthStore((s) => s.setToken);
+  const setUser = useAuthStore((s) => s.setUser);
+  const setGuest = useAuthStore((s) => s.setGuest);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -25,11 +33,12 @@ export default function LoginScreen() {
     setError('');
     try {
       const res = await authApi.login({ email, password });
-      if (res.success && res.data.authorization) {
+      if (res.success && res.data?.authorization) {
         setToken(res.data.authorization.token);
         setUser(res.data.user);
         setGuest(false);
-        syncWishes();
+        // Login sync: send ALL local (guest) wishes so the server merges them.
+        await syncWishesWithServer(true);
         router.dismissAll();
         router.replace('/(tabs)/main');
       } else {
@@ -43,11 +52,16 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.container, { backgroundColor: theme.bg }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={[styles.container, { backgroundColor: theme.bg }]}
+    >
       <View style={styles.content}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.ink }]}>Welcome back</Text>
-          <Text style={[styles.subtitle, { color: theme.inkSoft }]}>Sign in to sync your bucket.</Text>
+          <Text style={[styles.subtitle, { color: theme.inkSoft }]}>
+            Sign in to sync your bucket.
+          </Text>
         </View>
 
         {!!error && <Text style={styles.error}>{error}</Text>}
@@ -60,7 +74,10 @@ export default function LoginScreen() {
             placeholderTextColor={theme.inkFaint}
             autoCapitalize="none"
             keyboardType="email-address"
-            style={[styles.input, { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface }]}
+            style={[
+              styles.input,
+              { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface },
+            ]}
           />
           <TextInput
             value={password}
@@ -68,30 +85,37 @@ export default function LoginScreen() {
             placeholder="Password"
             placeholderTextColor={theme.inkFaint}
             secureTextEntry
-            style={[styles.input, { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface }]}
+            style={[
+              styles.input,
+              { borderColor: theme.hairline, color: theme.ink, backgroundColor: theme.surface },
+            ]}
           />
 
-          <Pressable 
+          <Pressable
             style={({ pressed }) => [
-              styles.btn, 
-              { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] }
+              styles.btn,
+              { backgroundColor: theme.accent, transform: [{ scale: pressed ? 0.98 : 1 }] },
             ]}
             onPress={handleLogin}
             disabled={loading}
           >
-            <Text style={[styles.btnText, { color: '#1A1A1A' }]}>
-              {loading ? 'Signing in...' : 'Sign in'}
-            </Text>
+            {loading ? (
+              <ActivityIndicator color="#1A1A1A" />
+            ) : (
+              <Text style={[styles.btnText, { color: '#1A1A1A' }]}>Sign in</Text>
+            )}
           </Pressable>
         </View>
 
         <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: theme.inkSoft }]}>Don't have an account? </Text>
+          <Text style={[styles.footerText, { color: theme.inkSoft }]}>
+            Don't have an account?{' '}
+          </Text>
           <Pressable onPress={() => router.replace('/auth/register')}>
             <Text style={[styles.footerLink, { color: theme.ink }]}>Sign up</Text>
           </Pressable>
         </View>
-        
+
         <Pressable onPress={() => router.back()} style={{ marginTop: 20 }}>
           <Text style={[styles.footerLink, { color: theme.inkSoft }]}>Cancel</Text>
         </Pressable>
@@ -142,6 +166,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 14,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 8,
   },
   btnText: {
@@ -161,5 +186,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyMed,
     fontSize: 15,
     textAlign: 'center',
-  }
+  },
 });

@@ -7,7 +7,11 @@ import { WishCard } from '../components/WishCard';
 import { CloseIcon } from '../components/icons/CloseIcon';
 import { fonts } from '../tokens/typography';
 
-const ACTIONS = ['Watch', 'Read', 'Do', 'Buy', 'Custom'];
+// Lowercase values match the canonical action stored on wishes.
+const FILTER_ACTIONS = ['watch', 'read', 'do', 'buy'] as const;
+const FILTER_LABEL: Record<string, string> = {
+  watch: 'Watch', read: 'Read', do: 'Do', buy: 'Buy',
+};
 
 export default function SearchScreen() {
   const theme = useTheme();
@@ -24,7 +28,7 @@ export default function SearchScreen() {
 
   const filtered = useMemo(() => {
     return wishes.filter(w => {
-      if (filter !== 'All' && w.action !== filter) return false;
+      if (filter !== 'All' && w.action.toLowerCase() !== filter) return false;
       if (q && !w.thing.toLowerCase().includes(q.toLowerCase())) return false;
       return true;
     });
@@ -57,7 +61,7 @@ export default function SearchScreen() {
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
-          data={['All', ...ACTIONS.slice(0, 4)]}
+          data={['All', ...FILTER_ACTIONS]}
           keyExtractor={item => item}
           contentContainerStyle={styles.filtersContent}
           renderItem={({ item }) => {
@@ -77,7 +81,7 @@ export default function SearchScreen() {
                   styles.filterText,
                   { color: sel ? theme.bg : theme.ink }
                 ]}>
-                  {item}
+                  {item === 'All' ? 'All' : FILTER_LABEL[item]}
                 </Text>
               </Pressable>
             );
