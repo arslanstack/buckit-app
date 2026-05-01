@@ -1,0 +1,30 @@
+- `[x]` 1. Project Configuration & Dependencies
+  - `[x]` Install packages (`@gorhom/bottom-sheet`, `expo-haptics`, `expo-font`, etc.)
+  - `[x]` Configure `app.json` for fonts
+- `[/]` 2. Design Tokens
+  - `[ ]` Create `tokens/color.ts`
+  - `[ ]` Create `tokens/typography.ts`
+  - `[ ]` Create `tokens/spacing.ts`
+- `[x]` 3. Core Libraries & State
+  - `[x]` Create `lib/api.ts`
+  - `[x]` Create `lib/auth.ts`
+  - `[x]` Create `lib/wishes.ts`
+  - `[x]` Create `lib/storage.ts`
+  - `[x]` Create Zustand stores (`useAuthStore`, `useWishStore`, `useThemeStore`)
+  - `[x]` Create hooks (`useTheme`, `useWishes`)
+- `[x]` 4. Components
+  - `[x]` Create `components/icons/*.tsx`
+  - `[x]` Create `components/ActionTag.tsx`
+  - `[x]` Create `components/EmptyState.tsx`
+  - `[x]` Create `components/WishCard.tsx`
+  - `[x]` Create `components/LongPressMenu.tsx`
+  - `[x]` Create `components/AddSheet.tsx`
+- `[x]` 5. Screens
+  - `[x]` Implement `app/_layout.tsx`
+  - `[x]` Implement `app/index.tsx`
+  - `[x]` Implement `app/onboarding.tsx`
+  - `[x]` Implement `app/(tabs)/_layout.tsx`
+  - `[x]` Implement `app/(tabs)/main.tsx`
+  - `[x]` Implement `app/(tabs)/profile.tsx`
+  - `[x]` Implement `app/search.tsx`
+  - `[x]` Implement `app/auth/login.tsx` and `app/auth/register.tsx`

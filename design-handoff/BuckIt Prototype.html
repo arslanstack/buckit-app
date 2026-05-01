@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>BuckIt — Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  html, body { margin: 0; padding: 0; background: #ECE7DA; font-family: 'Inter Tight', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes pop { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  ::-webkit-scrollbar { width: 0; height: 0; }
+  .stage { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="root" class="stage">Loading…</div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="prototype/ios-frame.jsx"></script>
+<script type="text/babel" src="prototype/tweaks-panel.jsx"></script>
+<script type="text/babel" src="prototype/screens.jsx"></script>
+<script type="text/babel" src="prototype/screens-2.jsx"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo } = React;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "accent": "yellow",
+  "mode": "light",
+  "metaphor": "card",
+  "completedStyle": "strike",
+  "guest": false
+}/*EDITMODE-END*/;
+
+const SEED_WISHES = [
+  { id: 1, action: 'Watch', name: 'Dune Pt. III',           date: 'Mar 12', done: false },
+  { id: 2, action: 'Read',  name: 'Tomorrow & Tomorrow & Tomorrow', date: 'Mar 09', done: false, note: 'Iris keeps recommending it' },
+  { id: 3, action: 'Do',    name: 'Weekend in Lisbon',      date: 'Feb 28', done: false },
+  { id: 4, action: 'Buy',   name: 'Linen overshirt, ecru',  date: 'Feb 21', done: true  },
+  { id: 5, action: 'Watch', name: 'The Substance',          date: 'Feb 14', done: true  },
+  { id: 6, action: 'Listen',name: 'New Big Thief album',    date: 'Feb 11', done: false, note: 'leak drops Friday' },
+  { id: 7, action: 'Read',  name: 'On Photography — Sontag',date: 'Feb 04', done: false },
+  { id: 8, action: 'Do',    name: 'Pottery class with Mae', date: 'Jan 28', done: false },
+];
+
+function App() {
+  const params = new URLSearchParams(location.search);
+  const initial = {
+    ...TWEAK_DEFAULTS,
+    ...(params.get('mode') ? { mode: params.get('mode') } : {}),
+    ...(params.get('accent') ? { accent: params.get('accent') } : {}),
+    ...(params.get('metaphor') ? { metaphor: params.get('metaphor') } : {}),
+    ...(params.get('completedStyle') ? { completedStyle: params.get('completedStyle') } : {}),
+    ...(params.get('guest') === '1' ? { guest: true } : {}),
+  };
+  const [tweaks, setTweak] = useTweaks(initial);
+  const theme = useMemo(() => buildTheme(tweaks), [tweaks]);
+
+  const [route, setRoute] = useState(params.get('screen') || 'main');
+  const [forceEmpty, setForceEmpty] = useState(params.get('empty') === '1');
+
+  // expose for screenshot tooling
+  useEffect(() => {
+    window.__buckit = {
+      goto: (r) => setRoute(r),
+      setEmpty: (v) => setForceEmpty(v),
+      setTweak,
+    };
+  }, []); // onboarding | main | profile | search
+  const [onboardStep, setOnboardStep] = useState(0);
+  const [wishes, setWishes] = useState(SEED_WISHES);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [showEmpty, setShowEmpty] = useState(false);
+
+  const visibleWishes = (showEmpty || forceEmpty) ? [] : wishes;
+
+  const stats = {
+    total: wishes.length,
+    done: wishes.filter(w => w.done).length,
+    open: wishes.filter(w => !w.done).length,
+  };
+
+  const handleSave = ({ action, name }) => {
+    if (editing) {
+      setWishes(ws => ws.map(w => w.id === editing.id ? { ...w, action, name } : w));
+      setEditing(null);
+    } else {
+      const id = Math.max(0, ...wishes.map(w => w.id)) + 1;
+      setWishes(ws => [{ id, action, name, date: 'Just now', done: false }, ...ws]);
+    }
+    setShowAdd(false);
+  };
+
+  const handleAction = (id, action) => {
+    setOpenMenuId(null);
+    if (action === 'complete') {
+      setWishes(ws => ws.map(w => w.id === id ? { ...w, done: !w.done } : w));
+    } else if (action === 'edit') {
+      setEditing(wishes.find(w => w.id === id));
+      setShowAdd(true);
+    } else if (action === 'delete') {
+      setWishes(ws => ws.filter(w => w.id !== id));
+    }
+  };
+
+  let screen;
+  if (route === 'onboarding') {
+    screen = <OnboardingScreen theme={theme} step={onboardStep}
+      onNext={() => onboardStep < 2 ? setOnboardStep(onboardStep + 1) : setRoute('main')}
+      onSkip={() => setRoute('main')}/>;
+  } else if (route === 'profile') {
+    screen = <ProfileScreen theme={theme} isGuest={tweaks.guest}
+      stats={stats}
+      onBack={() => setRoute('main')}
+      onLogout={() => setTweak('guest', true)}
+      onSignIn={() => setTweak('guest', false)}/>;
+  } else if (route === 'search') {
+    screen = <SearchScreen theme={theme} wishes={visibleWishes}
+      metaphor={tweaks.metaphor} completedStyle={tweaks.completedStyle}
+      onBack={() => setRoute('main')} onTap={() => {}}/>;
+  } else {
+    screen = <MainScreen
+      theme={theme} wishes={visibleWishes}
+      metaphor={tweaks.metaphor} completedStyle={tweaks.completedStyle}
+      onAdd={() => { setEditing(null); setShowAdd(true); }}
+      onProfile={() => setRoute('profile')}
+      onSearch={() => setRoute('search')}
+      onLongPress={(id) => setOpenMenuId(id)}
+      onTap={() => setOpenMenuId(null)}
+      openMenuId={openMenuId}
+      onCloseMenu={() => setOpenMenuId(null)}
+      onAction={handleAction}/>;
+  }
+
+  return (
+    <>
+      <IOSDevice dark={theme.isDark}>
+        <div style={{ position: 'absolute', inset: 0, background: theme.bg, display: 'flex', flexDirection: 'column' }}>
+          <IOSStatusBar dark={theme.isDark}/>
+          {screen}
+        </div>
+        {showAdd && (
+          <AddSheet theme={theme} editing={editing}
+            onClose={() => { setShowAdd(false); setEditing(null); }}
+            onSave={handleSave}/>
+        )}
+      </IOSDevice>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection title="Theme">
+          <TweakRadio label="Mode" value={tweaks.mode}
+            options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
+            onChange={v => setTweak('mode', v)}/>
+          <TweakSelect label="Accent" value={tweaks.accent}
+            options={Object.entries(ACCENTS).map(([k, v]) => ({ value: k, label: v.name }))}
+            onChange={v => setTweak('accent', v)}/>
+        </TweakSection>
+        <TweakSection title="Wish card">
+          <TweakRadio label="Metaphor" value={tweaks.metaphor}
+            options={[
+              { value: 'card', label: 'Card' },
+              { value: 'receipt', label: 'Receipt' },
+              { value: 'sticker', label: 'Sticker' },
+            ]}
+            onChange={v => setTweak('metaphor', v)}/>
+          <TweakSelect label="Completed" value={tweaks.completedStyle}
+            options={[
+              { value: 'strike', label: 'Strikethrough' },
+              { value: 'fade',   label: 'Faded' },
+              { value: 'stamp',  label: 'DONE stamp' },
+              { value: 'moved',  label: 'Move to Done section' },
+            ]}
+            onChange={v => setTweak('completedStyle', v)}/>
+        </TweakSection>
+        <TweakSection title="Demo state">
+          <TweakRadio label="Screen" value={route}
+            options={[
+              { value: 'main', label: 'Main' },
+              { value: 'profile', label: 'Profile' },
+              { value: 'search', label: 'Search' },
+              { value: 'onboarding', label: 'Onboarding' },
+            ]}
+            onChange={v => { setRoute(v); if (v === 'onboarding') setOnboardStep(0); }}/>
+          <TweakToggle label="Empty state" value={showEmpty} onChange={v => setShowEmpty(v)}/>
+          <TweakToggle label="Profile = guest" value={tweaks.guest} onChange={v => setTweak('guest', v)}/>
+          <TweakButton label="Reset wishes" onClick={() => setWishes(SEED_WISHES)}/>
+        </TweakSection>
+      </TweaksPanel>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

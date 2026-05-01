@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1170 2532" width="1170" height="2532">
+  <rect width="1170" height="2532" fill="#F4F1EA"></rect>
+  <g transform="translate(585 1180)">
+    <rect x="-130" y="-130" width="260" height="260" rx="60" fill="#F5C518"></rect>
+    <text x="0" y="34" text-anchor="middle" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-style="italic" font-weight="400" font-size="200" fill="#1A1A1A" letter-spacing="-8">B!</text>
+  </g>
+  <text x="585" y="1480" text-anchor="middle" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-style="italic" font-weight="400" font-size="120" fill="#1A1A1A" letter-spacing="-3">BuckIt</text>
+  <text x="585" y="1560" text-anchor="middle" font-family="ui-monospace, &#39;SF Mono&#39;, Menlo, monospace" font-size="28" fill="#1A1A1A" fill-opacity="0.55" letter-spacing="6">SAVE IT FOR LATER</text>
+</svg>
